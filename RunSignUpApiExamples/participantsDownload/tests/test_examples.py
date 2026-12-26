@@ -287,6 +287,36 @@ class ExamplesTest(unittest.TestCase):
         (self.folder / "curl.cfg").write_text(config.replace(KEY, V2_KEY).replace(SECRET, V2_SECRET), encoding="utf-8")
         self.check_downloads("456")
 
+    def run_setup(self, *answers):
+        """Run the setup script for this system with these answers. Expect it to never show a secret."""
+        command = ("powershell -ExecutionPolicy Bypass -File setup.ps1" if WINDOWS else "sh setup.sh")
+        commands = [command] + ([] if WINDOWS or not shutil.which("pwsh") else ["pwsh -File setup.ps1"])
+        for command in commands:
+            for name in ("credentials.json", "curl.cfg"):
+                (self.folder / name).unlink(missing_ok=True)
+            with self.subTest(command):
+                result = subprocess.run(command, shell=True, cwd=self.folder, timeout=120, input="\n".join(answers).encode() + b"\n",
+                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                output = result.stdout.decode(errors="replace")
+                self.assertEqual(result.returncode, 0, output)
+                for secret in (KEY, V2_KEY, *SECRETS):
+                    self.assertNotIn(secret, output)
+                yield
+
+    def test_setup_with_legacy_key(self):
+        for _ in self.run_setup("", f" {KEY} ", SECRET, "n", CALLER, PASSWORD):  # An empty line asks again
+            self.check_downloads("789")
+
+    def test_setup_with_v2_key(self):
+        for _ in self.run_setup(V2_KEY, V2_SECRET, "y", CALLER, PASSWORD):
+            self.check_downloads("789")
+
+    def test_setup_saves_special_characters(self):
+        for _ in self.run_setup('a"b\\c', "d&e+f", "", CALLER, PASSWORD):
+            saved = json.loads((self.folder / "credentials.json").read_text(encoding="utf-8"))
+            self.assertEqual((saved["params"]["api_key"], saved["params"]["api_secret"]), ('a"b\\c', "d&e+f"))
+            self.assertIn('api_key=a\\"b\\\\c"', (self.folder / "curl.cfg").read_text(encoding="utf-8"))
+
     def test_reports_errors(self):
         for name in ("curl.cfg", "credentials.json"):
             self.replace(name, {PASSWORD: "wrong"})

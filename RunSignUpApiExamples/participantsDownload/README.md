@@ -6,7 +6,14 @@ a file, so that secrets stay out of the command line, your shell history and Git
 
 ## 1. Add your credentials
 
-Copy the sample for the tool you use, then fill in the copy with a text editor. Git ignores the copies.
+Run the setup script and paste in each value. It saves them for every example here, in `credentials.json` and `curl.cfg`. Git
+ignores both files.
+
+| macOS, Linux | Windows |
+| --- | --- |
+| `sh setup.sh` | `powershell -ExecutionPolicy Bypass -File setup.ps1` |
+
+Or copy the sample for the tool you use, and fill in the copy with a text editor:
 
 | | curl | Node.js, Python and PHP |
 | --- | --- | --- |
