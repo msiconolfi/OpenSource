@@ -65,6 +65,10 @@ jobs:
         if: always()
         shell: bash
         run: python pr6/RunSignUpApiExamples/participantsToCsv/test_to_csv.py -v
+      - name: Download from the standalone fake API, then convert to CSV
+        if: always()
+        shell: bash
+        run: bash full/.github/scripts/end-to-end.sh full pr5 pr6
       - name: Show the results on the summary page
         if: always()
         shell: bash
