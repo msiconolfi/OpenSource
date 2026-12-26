@@ -1,7 +1,7 @@
 # Download participants with curl, Node.js or Python
 
 Minimal examples of [`GET /race/:race_id/participants`](https://runsignup.com/API/race/:race_id/participants/GET) for
-macOS, Linux and Windows. They need no extra packages, and read credentials from a file, so that secrets stay out of the
+macOS, Linux and Windows. The Node.js and Python examples need no extra packages. All of them read credentials from a file, so that secrets stay out of the
 command line, your shell history and Git.
 
 ## 1. Add your credentials
@@ -43,9 +43,49 @@ Replace `123` with a race ID and `456` with an event ID. For several events use 
 | macOS, Linux | `node participants.mjs 123 456` | `python3 participants.py 123 456` |
 | Windows | `node participants.mjs 123 456` | `py participants.py 123 456` |
 
-## 3. Check the result
+## 3. Get more than 2,500 participants
 
-Errors can arrive with HTTP status 200. The Node.js and Python examples print them. With curl, open the file to check.
+A page holds up to 2,500 participants, so the single curl command above gets only the first page. These get every page and
+combine them into one `participants.json`:
+
+| | Command | Needs |
+| --- | --- | --- |
+| Node.js, all systems | `node participants.mjs 123 456` | Node.js 18+ |
+| Python, all systems | `python3 participants.py 123 456` (Windows: `py`) | Python 3.8+ |
+| curl on macOS, Linux | `sh participants.sh 123 456` | curl, [jq](https://jqlang.org/download/) |
+| curl on Windows | `pwsh -File participants.ps1 123 "456"` | curl, PowerShell 7+ |
+
+They ask for page 1, 2, 3 and so on, until a page has fewer than 2,500 rows.
+
+## 4. Convert JSON to CSV
+
+The API can return CSV itself with `format=csv`, but that leaves out question responses, add-ons and memberships. To keep
+those, download JSON and convert it. Each of these turns `participants.json` into `participants.csv`, with the same rows and
+columns:
+
+| | Command | Needs |
+| --- | --- | --- |
+| Node.js, all systems | `node to-csv.mjs` | Node.js 18+ |
+| Python, all systems | `python3 to_csv.py` (Windows: `py`) | Python 3.8+ |
+| PowerShell, all systems | `pwsh -File to-csv.ps1` | PowerShell 7+ |
+| jq, all systems | `jq -r -f to-csv.jq participants.json > participants.csv` | [jq](https://jqlang.org/download/) |
+
+- Nested values get a column each, such as `user.address.city` or `question_responses.0.response`.
+- On Windows, run the jq command in Command Prompt, because Windows PowerShell re-encodes redirected output.
+- Participants type some of these values themselves. Spreadsheets treat a value that starts with `=`, `+`, `-` or `@` as a
+  formula, so be careful with files from people you do not know.
+
+To install what is missing:
+
+| | jq | PowerShell 7 |
+| --- | --- | --- |
+| macOS | `brew install jq` | Not needed |
+| Linux | `sudo apt install jq`, or your package manager | Not needed |
+| Windows | `winget install jqlang.jq` | `winget install Microsoft.PowerShell` |
+
+## 5. Check the result
+
+Errors can arrive with HTTP status 200. The scripts print them. With the single curl command, open the file to check.
 
 | Error | Meaning |
 | --- | --- |
@@ -66,7 +106,6 @@ See the [full list of error codes](https://runsignup.com/API/ErrorCodes).
 
 ## Good to know
 
-- A page holds up to 2,500 participants. The Node.js and Python examples get every page. With curl, add `&page=2` and so on.
 - CSV leaves out question responses, add-ons and memberships. Use JSON for those, with parameters such as
   `include_questions=T`.
 - `supports_nb=T` says that your code can handle the gender value `X`.

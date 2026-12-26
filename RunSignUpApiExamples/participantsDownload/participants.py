@@ -14,7 +14,8 @@ page_size = 2500  # The most that the API allows
 participants = []
 page, count = 1, page_size
 
-while count == page_size:
+# A page with fewer rows than the page size is the last one
+while count >= page_size:
     query = urlencode({
         **credentials["params"],
         "format": "json",

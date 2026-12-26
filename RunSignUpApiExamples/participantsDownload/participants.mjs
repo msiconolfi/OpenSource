@@ -10,7 +10,8 @@ const { params, headers } = JSON.parse(await readFile(new URL('credentials.json'
 const pageSize = 2500; // The most that the API allows
 const participants = [];
 
-for (let page = 1, count = pageSize; count === pageSize; page++) {
+// A page with fewer rows than the page size is the last one
+for (let page = 1, count = pageSize; count >= pageSize; page++) {
 	const query = new URLSearchParams({
 		...params,
 		format: 'json',
