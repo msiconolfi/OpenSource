@@ -1,6 +1,6 @@
-# Download participants with curl, Node.js, Python or PHP
+# Download participants with curl, Node.js, Python, PHP or PowerShell
 
-Minimal examples of [`GET /race/:race_id/participants`](https://runsignup.com/API/race/:race_id/participants/GET) for
+Examples of [`GET /race/:race_id/participants`](https://runsignup.com/API/race/:race_id/participants/GET) for
 macOS, Linux and Windows. The Node.js, Python and PHP examples need no extra packages. All of them read credentials from
 a file, so that secrets stay out of the command line, your shell history and Git.
 
@@ -78,9 +78,18 @@ They ask for page 1, 2, 3 and so on until a page is empty, so they keep working 
 
 ## 4. Convert JSON to CSV
 
-The API can return CSV itself with `format=csv`, but that leaves out question responses, add-ons and memberships. To keep
-those, download JSON and convert it. Each of these turns `participants.json` into `participants.csv`, with the same rows and
-columns:
+The API can return CSV itself with `format=csv`. Use that if you only need the basics, such as names, contact details, bib
+numbers and teams. It leaves out these, even if you ask for them:
+
+| Only in JSON | Parameter |
+| --- | --- |
+| Question responses (`question_responses`) | `include_questions=T` |
+| Registration add-ons | `include_registration_addons=T` |
+| Memberships (`participant_memberships`) | `include_memberships=T` |
+| Details of multiple signed waivers (`signed_waiver_details`) | `include_multiple_waivers=T` |
+
+If you need any of them in a spreadsheet, download JSON and convert it. Each of these turns `participants.json` into
+`participants.csv`, with the same rows and columns:
 
 | | Command | Needs |
 | --- | --- | --- |
@@ -89,7 +98,11 @@ columns:
 | PowerShell, all systems | `pwsh -File to-csv.ps1` | PowerShell 7+ |
 | jq, all systems | `jq -r -f to-csv.jq participants.json > participants.csv` | [jq](https://jqlang.org/download/) |
 
-- Nested values get a column each, such as `user.address.city` or `question_responses.0.response`.
+- Nested values get a column each, such as `user.address.city`.
+- Each question gets one column, named by its ID and text, such as `question_responses.Q123 Shirt size`. Do not match
+  questions by position: people who were not asked a question do not have it in their list, so the rest move up.
+- An answer can come as `response`, or as a list called `responses`, even for the same question. The converters handle both,
+  and put `; ` between several answers.
 - On Windows, run the jq command in Command Prompt, because Windows PowerShell re-encodes redirected output.
 - Participants type some of these values themselves. Spreadsheets treat a value that starts with `=`, `+`, `-` or `@` as a
   formula, so be careful with files from people you do not know.
@@ -122,7 +135,6 @@ See the [full list of error codes](https://runsignup.com/API/ErrorCodes).
 - **Installing curl:** macOS and Windows 10 (version 1803) or later include it. On Linux, use your package manager.
 - **Python on macOS:** if you see `CERTIFICATE_VERIFY_FAILED`, run `Install Certificates.command` from the Python folder in
   Applications.
-
 - **PHP:** if `curl_init` is undefined, turn on the curl extension. On Linux, install `php-curl`. On Windows, remove the `;`
   before `extension=curl` in `php.ini`. macOS does not include PHP, so use `brew install php`.
 
@@ -140,8 +152,9 @@ has them as downloads.
 
 ## Good to know
 
-- CSV leaves out question responses, add-ons and memberships. Use JSON for those, with parameters such as
-  `include_questions=T`.
+- The API leaves out most optional data without a warning unless you ask for it. The scripts ask for question responses.
+  For anything else, add its parameter. The [method's page](https://runsignup.com/API/race/:race_id/participants/GET) lists
+  them all.
 - `supports_nb=T` says that your code can handle the gender value `X`.
 - Legacy keys travel in the URL, so do not share the output of `curl -v`, and keep full URLs out of your logs.
 - Do not use these credentials in a web page, where visitors could read them, and keep `credentials.json` out of any folder

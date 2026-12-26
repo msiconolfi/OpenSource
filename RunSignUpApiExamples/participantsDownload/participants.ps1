@@ -13,7 +13,7 @@ $file = New-TemporaryFile
 try {
 	$page = 1
 	do {
-		curl -K curl.cfg -o $file "https://api.runsignup.com/rest/race/$RaceId/participants?event_id=$EventIds&page=$page&results_per_page=$pageSize&format=json&supports_nb=T"
+		curl -K curl.cfg -o $file "https://api.runsignup.com/rest/race/$RaceId/participants?event_id=$EventIds&page=$page&results_per_page=$pageSize&format=json&supports_nb=T&include_questions=T"
 		if ($LASTEXITCODE -ne 0) { throw "curl failed with exit code $LASTEXITCODE" }
 		$text = [IO.File]::ReadAllText($file)
 

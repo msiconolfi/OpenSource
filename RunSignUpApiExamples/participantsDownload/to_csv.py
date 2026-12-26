@@ -6,6 +6,22 @@ import csv
 import json
 
 
+def name_questions(participant):
+    """The order and number of questions differ per person, so name them by ID, not position.
+
+    Several answers come as a list called "responses", and one answer as "response".
+    """
+    questions = participant.get("question_responses")
+    if not isinstance(questions, list):
+        return participant
+    answers = {
+        f"Q{question['question_id']} {question['question_text']}":
+            "; ".join(question["responses"]) if question.get("responses") else question.get("response")
+        for question in questions
+    }
+    return {**participant, "question_responses": answers}
+
+
 def flatten(value, path=()):
     """Nested values get a column each, such as user.address.city"""
     if isinstance(value, (dict, list)):
@@ -17,7 +33,7 @@ def flatten(value, path=()):
 
 
 with open("participants.json", encoding="utf-8") as file:
-    rows = [flatten(row) for row in json.load(file)]
+    rows = [flatten(name_questions(row)) for row in json.load(file)]
 columns = list(dict.fromkeys(column for row in rows for column in row))
 
 # utf-8-sig adds a byte order mark, which tells Excel that the file is UTF-8

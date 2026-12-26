@@ -83,6 +83,8 @@ class FakeApi(BaseHTTPRequestHandler):
             rows = [row for event_id in event_ids for row in PARTICIPANTS[event_id][start:start + size]]
         else:
             rows = [row for event_id in event_ids for row in PARTICIPANTS[event_id]][start:start + size]
+        if query.get("include_questions") != "T":
+            rows = [{name: value for name, value in row.items() if name != "question_responses"} for row in rows]
         if query.get("format") == "csv":
             return "Registration ID\n" + "".join(f"{row['registration_id']}\n" for row in rows)
         return [{
@@ -110,6 +112,16 @@ SETUP = [c for c in COMMANDS if c.startswith(("cp ", "copy "))]
 CURL = [c for c in COMMANDS if re.match(r"curl(\.exe)? -K", c)]
 CONVERT = [c for c in COMMANDS if re.search(r"to[-_]csv", c)]
 DOWNLOAD = [c for c in COMMANDS if re.search(r"participants\.(mjs|py|php|sh|ps1) ", c)]
+
+
+def one(question_id, text, answer):
+    """A question with one answer, as the API sends it."""
+    return {"question_id": question_id, "question_text": text, "response": answer}
+
+
+def several(question_id, text, *answers):
+    """A question that allows several answers, as the API sends it."""
+    return {"question_id": question_id, "question_text": text, "responses": list(answers), "response_ids": [1] * len(answers)}
 
 
 # Language: how to recognize its commands, and how to get its version
@@ -305,6 +317,73 @@ class ExamplesTest(unittest.TestCase):
             self.assertEqual(list(csv.reader(text.splitlines(keepends=True))), expected)
 
         self.each(CONVERT, check)
+
+    def check_questions(self, people, expected):
+        """Convert people with these question_responses, and compare each person's answers by column."""
+        participants = [{"id": n, **({} if questions is None else {"question_responses": questions})}
+                        for n, questions in enumerate(people)]
+
+        def check(command):
+            (self.folder / "participants.json").write_text(json.dumps(participants), encoding="utf-8")
+            result = self.run_command(command)
+            self.assertEqual(result.returncode, 0, result.stdout)
+            text = (self.folder / "participants.csv").read_bytes().decode("utf-8-sig").replace("\r\n", "\n")
+            rows = csv.DictReader(text.splitlines(keepends=True))
+            prefix = "question_responses."
+            actual = [{name[len(prefix):]: value for name, value in row.items() if name.startswith(prefix)} for row in rows]
+            self.assertEqual(actual, expected)
+
+        self.each(CONVERT, check)
+
+    def test_question_with_one_answer(self):
+        self.check_questions([[one(1, "School", "High")]], [{"Q1 School": "High"}])
+
+    def test_question_with_several_answers(self):
+        self.check_questions([[several(1, "Shirts", "S", "M, tall")]], [{"Q1 Shirts": "S; M, tall"}])
+
+    def test_question_with_one_answer_in_a_list(self):
+        self.check_questions([[several(2, "Grade", "10th")]], [{"Q2 Grade": "10th"}])
+
+    def test_same_question_as_response_and_responses(self):
+        self.check_questions([[one(1, "School", "High")], [several(1, "School", "High", "Middle")]],
+                             [{"Q1 School": "High"}, {"Q1 School": "High; Middle"}])
+
+    def test_skipped_question_does_not_shift_the_others(self):
+        self.check_questions([[one(1, "School", "High"), several(2, "Grade", "10th"), one(3, "Staff", "No")],
+                              [one(1, "School", "None"), one(3, "Staff", "Yes")]],
+                             [{"Q1 School": "High", "Q2 Grade": "10th", "Q3 Staff": "No"},
+                              {"Q1 School": "None", "Q2 Grade": "", "Q3 Staff": "Yes"}])
+
+    def test_questions_in_a_different_order(self):
+        self.check_questions([[one(1, "School", "High"), one(3, "Staff", "No")],
+                              [one(3, "Staff", "Yes"), one(1, "School", "None")]],
+                             [{"Q1 School": "High", "Q3 Staff": "No"}, {"Q1 School": "None", "Q3 Staff": "Yes"}])
+
+    def test_question_that_only_a_later_person_was_asked(self):
+        self.check_questions([[one(1, "School", "None")], [one(1, "School", "High"), one(2, "Grade", "9th")]],
+                             [{"Q1 School": "None", "Q2 Grade": ""}, {"Q1 School": "High", "Q2 Grade": "9th"}])
+
+    def test_people_without_questions(self):
+        self.check_questions([None, [], [one(1, "School", "High")]],
+                             [{"Q1 School": ""}, {"Q1 School": ""}, {"Q1 School": "High"}])
+
+    def test_race_without_questions(self):
+        self.check_questions([None, []], [{}, {}])
+
+    def test_six_questions(self):
+        self.check_questions([[one(n, f"Question {n}", f"Answer {n}") for n in range(1, 7)]],
+                             [{f"Q{n} Question {n}": f"Answer {n}" for n in range(1, 7)}])
+
+    def test_two_questions_with_the_same_text(self):
+        self.check_questions([[one(1, "Name", "Ana"), one(2, "Name", "Ben")]], [{"Q1 Name": "Ana", "Q2 Name": "Ben"}])
+
+    def test_special_characters_in_questions_and_answers(self):
+        self.check_questions([[one(1, 'School, or "none"?', 'Zoë\'s "best", 東京\nline 2')]],
+                             [{'Q1 School, or "none"?': 'Zoë\'s "best", 東京\nline 2'}])
+
+    def test_empty_answers(self):
+        self.check_questions([[one(1, "School", ""), one(2, "Grade", None), several(3, "Shirts")]],
+                             [{"Q1 School": "", "Q2 Grade": "", "Q3 Shirts": ""}])
 
     def test_php_header_snippet(self):
         snippet = re.search(r"```php\n(.*?)```", (SOURCE / "README.md").read_text(encoding="utf-8"), re.S).group(1)

@@ -23,6 +23,7 @@ while True:
         "page": page,
         "results_per_page": page_size,
         "supports_nb": "T",
+        "include_questions": "T",
     })
     url = f"https://api.runsignup.com/rest/race/{race_id}/participants?{query}"
     try:

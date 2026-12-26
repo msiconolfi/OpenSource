@@ -15,7 +15,7 @@ count=1
 # Get pages until one is empty
 while [ "$count" -gt 0 ]; do
 	file=$(printf '%s/page-%05d.json' "$dir" "$page")
-	curl -K curl.cfg -o "$file" "https://api.runsignup.com/rest/race/$1/participants?event_id=$2&page=$page&results_per_page=$page_size&format=json&supports_nb=T"
+	curl -K curl.cfg -o "$file" "https://api.runsignup.com/rest/race/$1/participants?event_id=$2&page=$page&results_per_page=$page_size&format=json&supports_nb=T&include_questions=T"
 
 	# Errors can arrive with HTTP status 200, so check the body
 	if ! jq -e 'type == "array"' "$file" >/dev/null; then

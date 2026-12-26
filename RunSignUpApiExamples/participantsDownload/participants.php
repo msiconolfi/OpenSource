@@ -37,7 +37,8 @@ do
 		'event_id' => $eventIds,
 		'page' => $page++,
 		'results_per_page' => $pageSize,
-		'supports_nb' => 'T'
+		'supports_nb' => 'T',
+		'include_questions' => 'T'
 	));
 	curl_setopt($curl, CURLOPT_URL, "https://api.runsignup.com/rest/race/{$raceId}/participants?{$query}");
 	$response = curl_exec($curl);

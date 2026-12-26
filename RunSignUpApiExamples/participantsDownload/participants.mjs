@@ -19,6 +19,7 @@ for (let page = 1; ; page++) {
 		page,
 		results_per_page: pageSize,
 		supports_nb: 'T',
+		include_questions: 'T',
 	});
 	const response = await fetch(`https://api.runsignup.com/rest/race/${raceId}/participants?${query}`, { headers });
 	const data = await response.json();
