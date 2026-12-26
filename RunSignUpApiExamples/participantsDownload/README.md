@@ -72,7 +72,7 @@ These get every page and combine them into one `participants.json`:
 | Python, all systems | `python3 participants.py 123 456` (Windows: `py`) | Python 3.8+ |
 | PHP, all systems | `php participants.php 123 456` | PHP with the curl extension |
 | curl on macOS, Linux | `sh participants.sh 123 456` | curl, [jq](https://jqlang.org/download/) |
-| curl on Windows | `pwsh -File participants.ps1 123 "456"` | curl, PowerShell 7+ |
+| curl on Windows | `powershell -ExecutionPolicy Bypass -File participants.ps1 123 "456"` | Nothing else on Windows 10 (version 1803) or later |
 
 They ask for page 1, 2, 3 and so on until a page is empty, so they keep working if the limit changes.
 
@@ -95,7 +95,8 @@ If you need any of them in a spreadsheet, download JSON and convert it. Each of 
 | --- | --- | --- |
 | Node.js, all systems | `node to-csv.mjs` | Node.js 18+ |
 | Python, all systems | `python3 to_csv.py` (Windows: `py`) | Python 3.8+ |
-| PowerShell, all systems | `pwsh -File to-csv.ps1` | PowerShell 7+ |
+| PowerShell, Windows | `powershell -ExecutionPolicy Bypass -File to-csv.ps1` | Nothing else on Windows 10 or 11 |
+| PowerShell, macOS and Linux | `pwsh -File to-csv.ps1` | PowerShell 7+ |
 | jq, all systems | `jq -r -f to-csv.jq participants.json > participants.csv` | [jq](https://jqlang.org/download/) |
 
 - Nested values get a column each, such as `user.address.city`.
@@ -122,7 +123,7 @@ Errors can arrive with HTTP status 200. The scripts print them. With the single 
 | Error | Meaning |
 | --- | --- |
 | 6, `Key authentication failed` | The API key or secret is wrong, or a legacy key was sent as a v2 key |
-| 7, `Permission Denied` | The key has no access to this race |
+| 7, `Permission Denied` | The key has no access to this race. If you have keys for several accounts, try the next one |
 | 17, `Invalid API caller credentials` | The caller token or password is wrong |
 
 See the [full list of error codes](https://runsignup.com/API/ErrorCodes).

@@ -101,8 +101,11 @@ def readme_commands():
     text = (SOURCE / "README.md").read_text(encoding="utf-8")
     text = re.sub(r"```.*?```", "", text, flags=re.S)
     tools = "copy |curl.exe |" if WINDOWS else "cp |curl |sh |"
-    commands = re.findall(rf"`((?:{tools}node |python3 |php |pwsh |jq )[^`]+)`", text)
-    if WINDOWS:  # The README says to use py
+    commands = re.findall(rf"`((?:{tools}node |python3 |php |pwsh |powershell |jq )[^`]+)`", text)
+    if not WINDOWS:  # The same scripts run in PowerShell 7
+        commands = [command.replace("powershell -ExecutionPolicy Bypass", "pwsh") for command in commands]
+    else:  # Windows comes with powershell, and the README says to use py
+        commands = [command for command in commands if not command.startswith("pwsh ")]
         commands = [re.sub(r"^python3 ", "py ", command) for command in commands]
     return list(dict.fromkeys(commands))
 
@@ -131,7 +134,7 @@ LANGUAGES = {
     "Node.js": (r"\.mjs\b", "node --version"),
     "Python": (r"\.py\b", "py --version" if WINDOWS else "python3 --version"),
     "PHP": (r"\.php\b", "php --version"),
-    "PowerShell": (r"\.ps1\b", "pwsh --version"),
+    "PowerShell": (r"\.ps1\b", "powershell -Command $PSVersionTable.PSVersion.ToString()" if WINDOWS else "pwsh --version"),
     "jq": (r"\.jq\b", "jq --version"),
 }
 RESULTS = []  # (command, "passed", "failed" or "skipped")
@@ -315,6 +318,18 @@ class ExamplesTest(unittest.TestCase):
             self.assertTrue(data.startswith(b"\xef\xbb\xbf"), "Excel needs the byte order mark")
             text = data.decode("utf-8-sig").replace("\r\n", "\n")
             self.assertEqual(list(csv.reader(text.splitlines(keepends=True))), expected)
+
+        self.each(CONVERT, check)
+
+    def test_converts_a_large_file(self):
+        """Over 4 MB, because some versions of PowerShell limit the size of JSON."""
+        def check(command):
+            (self.folder / "participants.json").write_text(
+                json.dumps([{"id": n, "note": "x" * 1000} for n in range(4500)]), encoding="utf-8")
+            result = self.run_command(command)
+            self.assertEqual(result.returncode, 0, result.stdout)
+            with open(self.folder / "participants.csv", encoding="utf-8-sig", newline="") as file:
+                self.assertEqual([row["id"] for row in csv.DictReader(file)], [str(n) for n in range(4500)])
 
         self.each(CONVERT, check)
 
