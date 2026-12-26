@@ -185,7 +185,8 @@ class ExamplesTest(unittest.TestCase):
     def run_command(self, command):
         needed = [command.split()[0]] + (["curl", "jq"] if command.startswith("sh ") else [])
         for tool in needed:
-            if not shutil.which(tool):
+            # copy is part of the Windows Command Prompt, not a program
+            if tool != "copy" and not shutil.which(tool):
                 if os.environ.get("REQUIRE_ALL_TOOLS"):
                     self.fail(f"{tool} is not installed")
                 self.skipTest(f"{tool} is not installed")
@@ -318,4 +319,6 @@ if __name__ == "__main__":
     program = unittest.main(exit=False)
     if os.environ.get("TEST_REPORT"):
         write_report(os.environ["TEST_REPORT"])
+    if program.result.wasSuccessful() and not any(result == "passed" for _, result in RESULTS):
+        sys.exit("Failed: every test was skipped, so nothing was tested")
     sys.exit(not program.result.wasSuccessful())
