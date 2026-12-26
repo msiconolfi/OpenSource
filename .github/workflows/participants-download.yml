@@ -1,29 +1,41 @@
-name: Participants download examples
+# Tests the participant examples on Windows, macOS and Linux, with made-up people and no keys.
+# Results: the Actions tab, then a run, then its summary.
+name: Participant examples
 
 on:
   push:
-    paths:
-      - RunSignUpApiExamples/participantsDownload/**
-      - .github/workflows/participants-download.yml
-  pull_request:
-    paths:
-      - RunSignUpApiExamples/participantsDownload/**
-      - .github/workflows/participants-download.yml
+    branches: [all-examples, participants-download-examples, participants-to-csv]
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+env:
+  FULL: full/RunSignUpApiExamples/participantsDownload
 
 jobs:
   test:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [windows-2025, windows-2022, macos-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: all-examples
+          path: full
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: participants-download-examples
+          path: pr5
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: participants-to-csv
+          path: pr6
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -35,17 +47,25 @@ jobs:
         with:
           php-version: '8.3'
           extensions: curl
-      - name: Run the README commands against a fake API
-        run: python RunSignUpApiExamples/participantsDownload/tests/test_examples.py -v
+      # The download tests live in this branch, so make sure they test the same code as pull request 5
+      - name: Check that pull request 5 has the scripts tested here
+        shell: bash
+        run: |
+          for file in participants.{mjs,py,php,sh,ps1} curl.sample.cfg credentials.sample.json; do
+            diff "$FULL/$file" "pr5/RunSignUpApiExamples/participantsDownload/$file"
+          done
+      - name: Run every README command against a fake API
+        if: always()
+        shell: bash
+        run: python "$FULL/tests/test_examples.py" -v
         env:
           REQUIRE_ALL_TOOLS: 1
-          TEST_REPORT: results.md
-      - name: Show the results on the run's summary page
+          TEST_REPORT: ${{ github.workspace }}/results.md
+      - name: Run the tests in pull request 6
+        if: always()
+        shell: bash
+        run: python pr6/RunSignUpApiExamples/participantsToCsv/test_to_csv.py -v
+      - name: Show the results on the summary page
         if: always()
         shell: bash
         run: cat results.md >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: test-results-${{ matrix.os }}
-          path: results.md
