@@ -1,0 +1,51 @@
+name: Participants download examples
+
+on:
+  push:
+    paths:
+      - RunSignUpApiExamples/participantsDownload/**
+      - .github/workflows/participants-download.yml
+  pull_request:
+    paths:
+      - RunSignUpApiExamples/participantsDownload/**
+      - .github/workflows/participants-download.yml
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: curl
+      - name: Run the README commands against a fake API
+        run: python RunSignUpApiExamples/participantsDownload/tests/test_examples.py -v
+        env:
+          REQUIRE_ALL_TOOLS: 1
+          TEST_REPORT: results.md
+      - name: Show the results on the run's summary page
+        if: always()
+        shell: bash
+        run: cat results.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results-${{ matrix.os }}
+          path: results.md

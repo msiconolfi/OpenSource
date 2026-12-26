@@ -4,3 +4,6 @@ credentials.json
 # Downloads contain participants' personal details
 participants.csv
 participants.json
+__pycache__/
+# Test report
+results.md

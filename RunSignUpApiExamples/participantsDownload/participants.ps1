@@ -6,7 +6,7 @@ param(
 	[Parameter(Mandatory)][string]$EventIds
 )
 $ErrorActionPreference = 'Stop'
-$pageSize = 2500 # The most that the API allows
+$pageSize = 2500 # The most that the API allows now. A lower limit works too.
 $rows = [System.Collections.Generic.List[string]]::new()
 $file = New-TemporaryFile
 
@@ -29,7 +29,7 @@ try {
 			}
 		}
 		$page++
-	} while ($count -ge $pageSize) # A page with fewer rows is the last one
+	} while ($count -gt 0) # Get pages until one is empty
 } finally {
 	Remove-Item $file
 }

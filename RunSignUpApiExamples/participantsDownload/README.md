@@ -61,10 +61,10 @@ curl_setopt($curl, CURLOPT_HTTPHEADER, array('X-RSU-API-REG-SECRET: ' . $callerP
 $response = curl_exec($curl);
 ```
 
-## 3. Get more than 2,500 participants
+## 3. Combine every page
 
-A page holds up to 2,500 participants, so the single curl command above gets only the first page. These get every page and
-combine them into one `participants.json`:
+The API sends participants in pages, currently of up to 2,500, so the single curl command above gets only the first page.
+These get every page and combine them into one `participants.json`:
 
 | | Command | Needs |
 | --- | --- | --- |
@@ -74,7 +74,7 @@ combine them into one `participants.json`:
 | curl on macOS, Linux | `sh participants.sh 123 456` | curl, [jq](https://jqlang.org/download/) |
 | curl on Windows | `pwsh -File participants.ps1 123 "456"` | curl, PowerShell 7+ |
 
-They ask for page 1, 2, 3 and so on, until a page has fewer than 2,500 rows.
+They ask for page 1, 2, 3 and so on until a page is empty, so they keep working if the limit changes.
 
 ## 4. Convert JSON to CSV
 
@@ -125,6 +125,18 @@ See the [full list of error codes](https://runsignup.com/API/ErrorCodes).
 
 - **PHP:** if `curl_init` is undefined, turn on the curl extension. On Linux, install `php-curl`. On Windows, remove the `;`
   before `extension=curl` in `php.ini`. macOS does not include PHP, so use `brew install php`.
+
+## Run the tests
+
+`tests/test_examples.py` runs the commands in this README against a fake API with made-up participants. It needs Python
+3.8+, but no RunSignup account, and skips tools that are not installed:
+
+| macOS, Linux | Windows |
+| --- | --- |
+| `./tests/test_examples.py` | `py tests\test_examples.py` |
+
+GitHub Actions runs the same tests on Linux, macOS and Windows. Each run's summary page shows the results per language, and
+has them as downloads.
 
 ## Good to know
 

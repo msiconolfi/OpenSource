@@ -27,4 +27,4 @@ participantsDownload/
 --------------------------------------------------------------------------------
 Examples of downloading participants with curl, Node.js, Python and PHP on macOS,
 Linux and Windows, including API caller registration, combining pages and
-converting JSON to CSV. See its README.md.
+converting JSON to CSV. Includes tests. See its README.md.

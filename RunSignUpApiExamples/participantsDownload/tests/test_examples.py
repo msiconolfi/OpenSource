@@ -1,0 +1,321 @@
+#!/usr/bin/env python3
+"""Run the commands in README.md against a fake API with made-up participants.
+
+Usage: python3 tests/test_examples.py
+
+Needs no RunSignup account. Skips the tools that are not installed, unless the
+environment variable REQUIRE_ALL_TOOLS is set. Set TEST_REPORT to a file name to
+save a table of the results per language.
+"""
+import csv
+import json
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+SOURCE = Path(__file__).resolve().parent.parent
+WINDOWS = os.name == "nt"
+API = "https://api.runsignup.com/rest"
+MAX_PAGE_SIZE = 2500
+
+# Characters that need encoding in a URL show whether the examples encode them
+KEY, SECRET, V2_KEY, V2_SECRET = "test+key", "test&secret", "test-v2-key", "test-v2-secret"
+CALLER, PASSWORD = "1.test-token", "test-password"
+SECRETS = (SECRET, "test%26secret", V2_SECRET, PASSWORD)
+
+EVENTS = {"456": 6000, "789": 10, "2500": MAX_PAGE_SIZE, "0": 0}
+
+
+def make_participants(event_id):
+    return [{
+        "registration_id": int(event_id) * 10000 + n,
+        "event_id": int(event_id),
+        "bib_num": None if n % 5 == 0 else n,
+        "user": {"first_name": "Zoë", "last_name": 'O\'Test, "Jr."', "address": {"city": "Sampletown"}},
+        "question_responses": [{"question_id": 1, "response": "Yes"}] if n % 3 == 0 else [],
+    } for n in range(EVENTS[event_id])]
+
+
+PARTICIPANTS = {event_id: make_participants(event_id) for event_id in EVENTS}
+
+
+class FakeApi(BaseHTTPRequestHandler):
+    limit_per_event = False
+    limit = MAX_PAGE_SIZE
+
+    def do_GET(self):
+        url = urlparse(self.path)
+        query = {name: values[0] for name, values in parse_qs(url.query).items()}
+        # The real API can also send errors with HTTP status 200
+        body = self.respond(url.path, query)
+        body = (body if isinstance(body, str) else json.dumps(body, ensure_ascii=False)).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def respond(self, path, query):
+        def error(code, message):
+            return {"error": {"error_code": code, "error_msg": message}}
+
+        if query.get("rsu_api_reg") != CALLER or self.headers.get("X-RSU-API-REG-SECRET") != PASSWORD:
+            return error(17, "Invalid API caller credentials.")
+        legacy = (query.get("api_key"), query.get("api_secret")) == (KEY, SECRET)
+        v2 = (query.get("rsu_api_key"), self.headers.get("X-RSU-API-SECRET")) == (V2_KEY, V2_SECRET)
+        if not legacy and not v2:
+            return error(6, "Key authentication failed")
+        if path != "/rest/race/123/participants":
+            return error(7, "Permission Denied")
+
+        size = min(int(query.get("results_per_page", 50)), self.limit)
+        start = (int(query.get("page", 1)) - 1) * size
+        event_ids = query["event_id"].split(",")
+        if self.limit_per_event:
+            rows = [row for event_id in event_ids for row in PARTICIPANTS[event_id][start:start + size]]
+        else:
+            rows = [row for event_id in event_ids for row in PARTICIPANTS[event_id]][start:start + size]
+        if query.get("format") == "csv":
+            return "Registration ID\n" + "".join(f"{row['registration_id']}\n" for row in rows)
+        return [{
+            "event": {"event_id": int(event_id)},
+            "participants": [row for row in rows if row["event_id"] == int(event_id)],
+        } for event_id in event_ids]
+
+    def log_message(self, *args):
+        pass
+
+
+def readme_commands():
+    """Return the commands in the README that are for this system."""
+    text = (SOURCE / "README.md").read_text(encoding="utf-8")
+    text = re.sub(r"```.*?```", "", text, flags=re.S)
+    tools = "copy |curl.exe |" if WINDOWS else "cp |curl |sh |"
+    commands = re.findall(rf"`((?:{tools}node |python3 |php |pwsh |jq )[^`]+)`", text)
+    if WINDOWS:  # The README says to use py
+        commands = [re.sub(r"^python3 ", "py ", command) for command in commands]
+    return list(dict.fromkeys(commands))
+
+
+COMMANDS = readme_commands()
+SETUP = [c for c in COMMANDS if c.startswith(("cp ", "copy "))]
+CURL = [c for c in COMMANDS if re.match(r"curl(\.exe)? -K", c)]
+CONVERT = [c for c in COMMANDS if re.search(r"to[-_]csv", c)]
+DOWNLOAD = [c for c in COMMANDS if re.search(r"participants\.(mjs|py|php|sh|ps1) ", c)]
+
+
+# Language: how to recognize its commands, and how to get its version
+LANGUAGES = {
+    "curl": (r"^curl", "curl --version"),
+    "Shell, with curl and jq": (r"\.sh\b", "jq --version"),
+    "Node.js": (r"\.mjs\b", "node --version"),
+    "Python": (r"\.py\b", "py --version" if WINDOWS else "python3 --version"),
+    "PHP": (r"\.php\b", "php --version"),
+    "PowerShell": (r"\.ps1\b", "pwsh --version"),
+    "jq": (r"\.jq\b", "jq --version"),
+}
+RESULTS = []  # (command, "passed", "failed" or "skipped")
+
+
+def write_report(file):
+    system = f"macOS {platform.mac_ver()[0]}" if platform.mac_ver()[0] else platform.platform()
+    try:
+        system = platform.freedesktop_os_release()["PRETTY_NAME"]
+    except (AttributeError, OSError):
+        pass  # Not Linux
+    lines = [f"### {system} ({platform.machine()})", "", "| Language | Version | Passed | Failed | Skipped |",
+             "| --- | --- | --- | --- | --- |"]
+    for language, (pattern, version) in LANGUAGES.items():
+        found = [result for command, result in RESULTS if re.search(pattern, command)]
+        if found:
+            output = subprocess.run(version, shell=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode()
+            number = re.search(r"\d+(\.\d+)+", output)
+            counts = " | ".join(str(found.count(result)) for result in ("passed", "failed", "skipped"))
+            lines.append(f"| {language} | {number.group() if number else 'Not installed'} | {counts} |")
+    Path(file).write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+class ExamplesTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), FakeApi)
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        cls.base_url = f"http://127.0.0.1:{cls.server.server_port}/rest"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+
+    def setUp(self):
+        """Copy the examples, point the copy at the fake API, and follow the README's first step."""
+        FakeApi.limit_per_event, FakeApi.limit = False, MAX_PAGE_SIZE
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.folder = Path(temp.name)
+        for file in SOURCE.iterdir():
+            if file.is_file() and file.name not in ("curl.cfg", "credentials.json"):
+                shutil.copy(file, self.folder)
+        for file in self.folder.glob("participants.*"):
+            if file.suffix not in (".csv", ".json"):
+                self.replace(file.name, {API: self.base_url})
+        for name in ("participants.csv", "participants.json"):
+            (self.folder / name).unlink(missing_ok=True)
+        for command in SETUP:
+            self.assertEqual(self.run_command(command).returncode, 0, command)
+        for name in ("curl.cfg", "credentials.json"):
+            self.replace(name, {"YOUR_API_KEY": KEY, "YOUR_API_SECRET": SECRET,
+                                "YOUR_CALLER_TOKEN": CALLER, "YOUR_CALLER_PASSWORD": PASSWORD})
+
+    def replace(self, name, changes):
+        file = self.folder / name
+        text = file.read_text(encoding="utf-8")
+        for old, new in changes.items():
+            text = text.replace(old, new)
+        file.write_text(text, encoding="utf-8")
+
+    def run_command(self, command):
+        needed = [command.split()[0]] + (["curl", "jq"] if command.startswith("sh ") else [])
+        for tool in needed:
+            if not shutil.which(tool):
+                if os.environ.get("REQUIRE_ALL_TOOLS"):
+                    self.fail(f"{tool} is not installed")
+                self.skipTest(f"{tool} is not installed")
+        result = subprocess.run(
+            command.replace(API, self.base_url), shell=True, cwd=self.folder, timeout=120,
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            env={**os.environ, "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1", "NO_COLOR": "1"},
+        )
+        result.stdout = result.stdout.decode("utf-8", errors="replace")
+        for secret in SECRETS:
+            self.assertNotIn(secret, result.stdout, f"{command} printed a secret")
+        return result
+
+    def each(self, commands, check):
+        """Run check(command) as a subtest per command, each with fresh output files."""
+        for command in commands:
+            for name in ("participants.csv", "participants.json"):
+                (self.folder / name).unlink(missing_ok=True)
+            with self.subTest(command):
+                result = "failed"
+                try:
+                    check(command)
+                    result = "passed"
+                except unittest.SkipTest:
+                    result = "skipped"
+                    raise
+                finally:
+                    RESULTS.append((command, result))
+
+    def check_downloads(self, *event_ids):
+        for_events = lambda command: re.sub(r'"?\b456\b"?', f'"{",".join(event_ids)}"', command)
+        self.each(DOWNLOAD, lambda command: self.check_download(for_events(command), event_ids))
+
+    def check_download(self, command, event_ids):
+        result = self.run_command(command)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        expected = [row for event_id in event_ids for row in PARTICIPANTS[event_id]]
+        actual = json.loads((self.folder / "participants.json").read_text(encoding="utf-8"))
+        self.assertIn(f"Saved {len(expected)} participants", result.stdout)
+        self.assertEqual(len(actual), len(expected))
+        by_id = lambda rows: sorted(rows, key=lambda row: row["registration_id"])
+        self.assertTrue(by_id(actual) == by_id(expected), "The participants differ from what the API sent")
+
+    def test_readme_has_every_example(self):
+        self.assertEqual((len(SETUP), len(CURL), len(DOWNLOAD), len(CONVERT)), (2, 1, 4 if WINDOWS else 5, 4), COMMANDS)
+
+    def test_curl_saves_first_page_as_csv(self):
+        def check(command):
+            result = self.run_command(command)
+            self.assertEqual(result.returncode, 0, result.stdout)
+            lines = (self.folder / "participants.csv").read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len(lines), 1 + MAX_PAGE_SIZE)
+
+        self.each(CURL, check)
+
+    def test_readme_commands_combine_pages(self):
+        self.each(DOWNLOAD, lambda command: self.check_download(command, ["456"]))
+
+    def test_several_events(self):
+        self.check_downloads("456", "789")
+
+    def test_api_limit_is_lower_than_requested(self):
+        FakeApi.limit = 1000
+        self.check_downloads("456", "789")
+
+    def test_limit_applies_to_each_event(self):
+        FakeApi.limit_per_event = True
+        self.check_downloads("456", "2500")
+
+    def test_last_page_is_exactly_full(self):
+        self.check_downloads("2500")
+
+    def test_no_participants(self):
+        self.check_downloads("0")
+
+    def test_v2_key(self):
+        self.replace("credentials.json", {f'"api_key": "{KEY}"': f'"rsu_api_key": "{V2_KEY}"',
+                                          f'"api_secret": "{SECRET}",': "",
+                                          '"headers": {': f'"headers": {{ "X-RSU-API-SECRET": "{V2_SECRET}",'})
+        config = (self.folder / "curl.cfg").read_text(encoding="utf-8")
+        config = re.sub(r'(?m)^data-urlencode = "api_.*\n', "", config)
+        config = re.sub(r"(?m)^# (data-urlencode|header) =", r"\1 =", config)
+        (self.folder / "curl.cfg").write_text(config.replace(KEY, V2_KEY).replace(SECRET, V2_SECRET), encoding="utf-8")
+        self.check_downloads("456")
+
+    def test_reports_errors(self):
+        for name in ("curl.cfg", "credentials.json"):
+            self.replace(name, {PASSWORD: "wrong"})
+
+        def check(command):
+            result = self.run_command(command)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Invalid API caller credentials", result.stdout)
+            self.assertFalse((self.folder / "participants.json").exists())
+
+        self.each(DOWNLOAD, check)
+
+    def test_converts_json_to_csv(self):
+        participants = [
+            {"id": 1, "bib": None, "paid": True, "fee": 1.5, "user": {"name": 'Zoë "Z", Jr.', "city": "東京"}, "answers": []},
+            {"id": 2, "bib": 7, "paid": False, "fee": 0, "user": {"name": "Two\nlines", "city": ""}, "answers": [{"a": "Yes"}, "No"]},
+        ]
+        expected = [
+            ["id", "bib", "paid", "fee", "user.name", "user.city", "answers.0.a", "answers.1"],
+            ["1", "", "true", "1.5", 'Zoë "Z", Jr.', "東京", "", ""],
+            ["2", "7", "false", "0", "Two\nlines", "", "Yes", "No"],
+        ]
+
+        def check(command):
+            (self.folder / "participants.json").write_text(json.dumps(participants), encoding="utf-8")
+            result = self.run_command(command)
+            self.assertEqual(result.returncode, 0, result.stdout)
+            data = (self.folder / "participants.csv").read_bytes()
+            self.assertTrue(data.startswith(b"\xef\xbb\xbf"), "Excel needs the byte order mark")
+            text = data.decode("utf-8-sig").replace("\r\n", "\n")
+            self.assertEqual(list(csv.reader(text.splitlines(keepends=True))), expected)
+
+        self.each(CONVERT, check)
+
+    def test_php_header_snippet(self):
+        snippet = re.search(r"```php\n(.*?)```", (SOURCE / "README.md").read_text(encoding="utf-8"), re.S).group(1)
+        (self.folder / "snippet.php").write_text(
+            f"<?php\n$apiKey = '{KEY}'; $apiSecret = '{SECRET}'; $callerToken = '{CALLER}'; $callerPassword = '{PASSWORD}';\n"
+            + snippet.replace(API, self.base_url) + "echo count(json_decode($response)[0]->participants);\n", encoding="utf-8")
+        # 50 is the default page size
+        self.each(["php snippet.php"], lambda command: self.assertEqual(self.run_command(command).stdout.strip(), "50"))
+
+
+if __name__ == "__main__":
+    program = unittest.main(exit=False)
+    if os.environ.get("TEST_REPORT"):
+        write_report(os.environ["TEST_REPORT"])
+    sys.exit(not program.result.wasSuccessful())

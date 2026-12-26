@@ -7,11 +7,11 @@ if (!raceId || !eventIds) {
 	process.exit(2);
 }
 const { params, headers } = JSON.parse(await readFile(new URL('credentials.json', import.meta.url), 'utf8'));
-const pageSize = 2500; // The most that the API allows
+const pageSize = 2500; // The most that the API allows now. A lower limit works too.
 const participants = [];
 
-// A page with fewer rows than the page size is the last one
-for (let page = 1, count = pageSize; count >= pageSize; page++) {
+// Get pages until one is empty
+for (let page = 1; ; page++) {
 	const query = new URLSearchParams({
 		...params,
 		format: 'json',
@@ -30,8 +30,8 @@ for (let page = 1, count = pageSize; count >= pageSize; page++) {
 	}
 	// The response is a list with one entry per event
 	const rows = data.flatMap((event) => event.participants ?? []);
+	if (rows.length === 0) break;
 	participants.push(...rows);
-	count = rows.length;
 }
 
 await writeFile('participants.json', JSON.stringify(participants, null, 2));

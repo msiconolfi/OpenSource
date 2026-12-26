@@ -10,12 +10,12 @@ if len(sys.argv) != 3:
     sys.exit(__doc__)
 race_id, event_ids = sys.argv[1:]
 credentials = json.loads(Path(__file__).with_name("credentials.json").read_text(encoding="utf-8"))
-page_size = 2500  # The most that the API allows
+page_size = 2500  # The most that the API allows now. A lower limit works too.
 participants = []
-page, count = 1, page_size
+page = 1
 
-# A page with fewer rows than the page size is the last one
-while count >= page_size:
+# Get pages until one is empty
+while True:
     query = urlencode({
         **credentials["params"],
         "format": "json",
@@ -37,8 +37,9 @@ while count >= page_size:
 
     # The response is a list with one entry per event
     rows = [row for event in data for row in event.get("participants") or []]
+    if not rows:
+        break
     participants += rows
-    count = len(rows)
     page += 1
 
 Path("participants.json").write_text(json.dumps(participants, indent=2), encoding="utf-8")

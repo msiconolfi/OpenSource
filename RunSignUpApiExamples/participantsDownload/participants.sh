@@ -6,14 +6,14 @@ if [ $# -ne 2 ]; then
 	echo "Usage: sh participants.sh RACE_ID EVENT_ID[,EVENT_ID...]" >&2
 	exit 2
 fi
-page_size=2500 # The most that the API allows
+page_size=2500 # The most that the API allows now. A lower limit works too.
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 
 page=1
-count=$page_size
-# A page with fewer rows than the page size is the last one
-while [ "$count" -ge "$page_size" ]; do
+count=1
+# Get pages until one is empty
+while [ "$count" -gt 0 ]; do
 	file=$(printf '%s/page-%05d.json' "$dir" "$page")
 	curl -K curl.cfg -o "$file" "https://api.runsignup.com/rest/race/$1/participants?event_id=$2&page=$page&results_per_page=$page_size&format=json&supports_nb=T"
 

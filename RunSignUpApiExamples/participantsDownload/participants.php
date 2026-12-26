@@ -26,7 +26,7 @@ $curl = curl_init();
 curl_setopt($curl, CURLOPT_RETURNTRANSFER, true);
 curl_setopt($curl, CURLOPT_HTTPHEADER, $headers);
 
-$pageSize = 2500; // The most that the API allows
+$pageSize = 2500; // The most that the API allows now. A lower limit works too.
 $participants = array();
 $page = 1;
 
@@ -66,7 +66,7 @@ do
 			$participants[] = $participant;
 		$count += count($event->participants);
 	}
-} while ($count >= $pageSize); // A page with fewer rows is the last one
+} while ($count > 0); // Get pages until one is empty
 
 file_put_contents('participants.json', json_encode($participants, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
 echo 'Saved ' . count($participants) . " participants to participants.json\n";
