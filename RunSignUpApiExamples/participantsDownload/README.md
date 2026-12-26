@@ -1,14 +1,14 @@
-# Download participants with curl, Node.js or Python
+# Download participants with curl, Node.js, Python or PHP
 
 Minimal examples of [`GET /race/:race_id/participants`](https://runsignup.com/API/race/:race_id/participants/GET) for
-macOS, Linux and Windows. The Node.js and Python examples need no extra packages. All of them read credentials from a file, so that secrets stay out of the
-command line, your shell history and Git.
+macOS, Linux and Windows. The Node.js, Python and PHP examples need no extra packages. All of them read credentials from
+a file, so that secrets stay out of the command line, your shell history and Git.
 
 ## 1. Add your credentials
 
 Copy the sample for the tool you use, then fill in the copy with a text editor. Git ignores the copies.
 
-| | curl | Node.js and Python |
+| | curl | Node.js, Python and PHP |
 | --- | --- | --- |
 | macOS, Linux | `cp curl.sample.cfg curl.cfg && chmod 600 curl.cfg` | `cp credentials.sample.json credentials.json && chmod 600 credentials.json` |
 | Windows | `copy curl.sample.cfg curl.cfg` | `copy credentials.sample.json credentials.json` |
@@ -36,12 +36,30 @@ Replace `123` with a race ID and `456` with an event ID. For several events use 
 | macOS, Linux | `curl -K curl.cfg -o participants.csv "https://api.runsignup.com/rest/race/123/participants?event_id=456&results_per_page=2500&format=csv"` |
 | Windows | `curl.exe -K curl.cfg -o participants.csv "https://api.runsignup.com/rest/race/123/participants?event_id=456&results_per_page=2500&format=csv"` |
 
-**Node.js 18+** and **Python 3.8+** save `participants.json` and print how many participants it holds:
+**Node.js 18+**, **Python 3.8+** and **PHP** save `participants.json` and print how many participants it holds:
 
-| | Node.js | Python |
-| --- | --- | --- |
-| macOS, Linux | `node participants.mjs 123 456` | `python3 participants.py 123 456` |
-| Windows | `node participants.mjs 123 456` | `py participants.py 123 456` |
+| | Node.js | Python | PHP |
+| --- | --- | --- | --- |
+| macOS, Linux | `node participants.mjs 123 456` | `python3 participants.py 123 456` | `php participants.php 123 456` |
+| Windows | `node participants.mjs 123 456` | `py participants.py 123 456` | `php participants.php 123 456` |
+
+### Sending the secret as a header
+
+The API caller password goes in an HTTP header, not in the URL. In PHP with curl:
+
+```php
+$url = 'https://api.runsignup.com/rest/race/123/participants?' . http_build_query(array(
+	'api_key' => $apiKey,
+	'api_secret' => $apiSecret,
+	'rsu_api_reg' => $callerToken,
+	'event_id' => 456,
+	'format' => 'json'
+));
+$curl = curl_init($url);
+curl_setopt($curl, CURLOPT_RETURNTRANSFER, true);
+curl_setopt($curl, CURLOPT_HTTPHEADER, array('X-RSU-API-REG-SECRET: ' . $callerPassword));
+$response = curl_exec($curl);
+```
 
 ## 3. Get more than 2,500 participants
 
@@ -52,6 +70,7 @@ combine them into one `participants.json`:
 | --- | --- | --- |
 | Node.js, all systems | `node participants.mjs 123 456` | Node.js 18+ |
 | Python, all systems | `python3 participants.py 123 456` (Windows: `py`) | Python 3.8+ |
+| PHP, all systems | `php participants.php 123 456` | PHP with the curl extension |
 | curl on macOS, Linux | `sh participants.sh 123 456` | curl, [jq](https://jqlang.org/download/) |
 | curl on Windows | `pwsh -File participants.ps1 123 "456"` | curl, PowerShell 7+ |
 
@@ -104,11 +123,15 @@ See the [full list of error codes](https://runsignup.com/API/ErrorCodes).
 - **Python on macOS:** if you see `CERTIFICATE_VERIFY_FAILED`, run `Install Certificates.command` from the Python folder in
   Applications.
 
+- **PHP:** if `curl_init` is undefined, turn on the curl extension. On Linux, install `php-curl`. On Windows, remove the `;`
+  before `extension=curl` in `php.ini`. macOS does not include PHP, so use `brew install php`.
+
 ## Good to know
 
 - CSV leaves out question responses, add-ons and memberships. Use JSON for those, with parameters such as
   `include_questions=T`.
 - `supports_nb=T` says that your code can handle the gender value `X`.
 - Legacy keys travel in the URL, so do not share the output of `curl -v`, and keep full URLs out of your logs.
-- Do not use these credentials in a web page, where visitors could read them.
+- Do not use these credentials in a web page, where visitors could read them, and keep `credentials.json` out of any folder
+  that a web server publishes.
 - Downloads contain personal details. Git ignores them here, but store and share them with care.

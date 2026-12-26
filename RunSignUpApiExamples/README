@@ -25,6 +25,6 @@ Simple example of getting club information without using RunSignupRestClient.
 
 participantsDownload/
 --------------------------------------------------------------------------------
-Examples of downloading participants with curl, Node.js and Python on macOS,
+Examples of downloading participants with curl, Node.js, Python and PHP on macOS,
 Linux and Windows, including API caller registration, combining pages and
 converting JSON to CSV. See its README.md.
