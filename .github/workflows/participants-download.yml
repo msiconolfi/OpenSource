@@ -61,6 +61,10 @@ jobs:
         env:
           REQUIRE_ALL_TOOLS: 1
           TEST_REPORT: ${{ github.workspace }}/results.md
+      - name: Run the tests in pull request 5
+        if: always()
+        shell: bash
+        run: python pr5/RunSignUpApiExamples/participantsDownload/test_participants.py -v
       - name: Run the tests in pull request 6
         if: always()
         shell: bash
