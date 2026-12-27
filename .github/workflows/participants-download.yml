@@ -64,11 +64,11 @@ jobs:
       - name: Run the tests in pull request 5
         if: always()
         shell: bash
-        run: python pr5/RunSignUpApiExamples/participantsDownload/test_participants.py -v
+        run: python pr5/RunSignUpApiExamples/participantsDownload/tests/test_participants.py -v
       - name: Run the tests in pull request 6
         if: always()
         shell: bash
-        run: python pr6/RunSignUpApiExamples/participantsToCsv/test_to_csv.py -v
+        run: python pr6/RunSignUpApiExamples/participantsToCsv/tests/test_to_csv.py -v
       - name: Download from the standalone fake API, then convert to CSV
         if: always()
         shell: bash
