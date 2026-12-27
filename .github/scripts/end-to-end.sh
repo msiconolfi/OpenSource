@@ -5,8 +5,8 @@ set -euo pipefail
 examples=RunSignUpApiExamples
 sample=$PWD/$1/$examples/sampleData
 work=$(mktemp -d)
-cp "$2/$examples/participantsDownload/"* "$work"
-cp "$3/$examples/participantsToCsv/"* "$work"
+cp -R "$2/$examples/participantsDownload/"* "$work"
+cp -R "$3/$examples/participantsToCsv/"* "$work"
 
 if [ "${OS:-}" = Windows_NT ]; then shell="powershell -ExecutionPolicy Bypass"; else shell=pwsh; fi
 python=$(command -v python > /dev/null && echo python || echo python3)
